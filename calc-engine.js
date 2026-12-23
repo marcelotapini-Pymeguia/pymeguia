@@ -74,9 +74,29 @@
 
   function isRaw(parsed) {
     return !!parsed && typeof parsed === 'object' &&
-      (parsed.version === 2 || (Array.isArray(parsed.productos) && parsed.productos.some(function (p) {
+      (parsed.version === 2 || parsed.version === 3 || (Array.isArray(parsed.productos) && parsed.productos.some(function (p) {
         return p && (Array.isArray(p.costos_unit) || p.precio !== undefined) && p.desglose === undefined;
       })));
+  }
+
+  // ── Reglas fiscales (formato version 3) ──
+  // Los análisis guardados con version 2 se siguen calculando igual que cuando se mostraron.
+
+  // Impuestos sobre la ganancia: nunca son un porcentaje del precio de venta.
+  var IMPUESTO_GANANCIA_RE = /\b(irpf|isr)\b|\bganancias\b|impuesto\s+(a|sobre|de)\s+(la\s+|las\s+)?(renta|ganancia)|^\s*renta\s*$/i;
+  // El IVA llega en iva_incluido_pct (el tipo), no como línea de costos_pct.
+  var IVA_RE = /^\s*(el\s+)?(impuesto\s+)?(i\.?v\.?a\b|al valor agregado)/i;
+
+  // Parte del precio que es IVA cuando el precio ya lo incluye: tipo / (100 + tipo).
+  function ivaDentroDelPrecio(tipo) { return round2(tipo * 100 / (100 + tipo)); }
+
+  function textos(lista) {
+    var vistos = {};
+    return (Array.isArray(lista) ? lista : []).map(function (t) { return cleanName(t, ''); }).filter(function (t) {
+      if (!t || vistos[t.toLowerCase()]) return false;
+      vistos[t.toLowerCase()] = true;
+      return true;
+    });
   }
 
   /**
@@ -89,6 +109,8 @@
     var out = { ok: false, errors: errors, warnings: warnings, data: null, resumen: null };
     if (!raw || typeof raw !== 'object') { errors.push('No llegaron datos.'); return out; }
 
+    var reglas3 = num(raw.version) >= 3;
+    var excluidos = [];
     var simbolo = raw.moneda ? String(raw.moneda) : '€';
     var baseIso = isoOf(raw.moneda_codigo) || isoOf(simbolo);
     var isBase = function (m) {
@@ -187,6 +209,17 @@
 
       var pctItems = [];
       var pctList = pctGlobal.concat(Array.isArray(pr.costos_pct) ? pr.costos_pct : []);
+      if (reglas3) {
+        pctList = pctList.filter(function (c) {
+          var nombrePct = c ? String(c.concepto || '') : '';
+          if (IMPUESTO_GANANCIA_RE.test(nombrePct)) { excluidos.push(cleanName(nombrePct, 'Impuesto')); return false; }
+          if (IVA_RE.test(nombrePct)) { errors.push('El IVA no va en costos_pct: indica el tipo en iva_incluido_pct, o 0 si el precio no lo incluye.'); return false; }
+          return true;
+        });
+        var tipoIva = optNum(pr.iva_incluido_pct, optNum(raw.iva_incluido_pct, 0));
+        if (!(tipoIva >= 0 && tipoIva < 100)) errors.push('No se entiende el tipo de IVA de ' + p.nombre + '.');
+        else if (tipoIva > 0) pctList = [{ concepto: 'IVA incluido (tipo ' + fmtUds(tipoIva) + ')', pct: ivaDentroDelPrecio(tipoIva) }].concat(pctList);
+      }
       pctList.forEach(function (c) {
         if (!c) return;
         var concepto = cleanName(c.concepto, 'Comisión');
@@ -258,6 +291,11 @@
       });
     }
     data._engine = true;
+    if (reglas3) {
+      data.reglas = 3;
+      data.sin_dato = textos(raw.sin_dato);
+      data.excluidos = textos(excluidos);
+    }
 
     out.ok = true;
     out.data = data;

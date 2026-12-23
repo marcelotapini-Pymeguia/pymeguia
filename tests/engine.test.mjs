@@ -224,3 +224,73 @@ test('El porcentaje se muestra con coma y calcPrecioRec lo entiende con coma o c
   const b = calcPrecioRec([{ concepto: 'Material', valor: 10 }, { concepto: 'Comisión 14.1%', valor: 1 }], 11, 20).prec;
   assert.equal(a, b);
 });
+
+// ── Reglas fiscales (version 3) ──
+const valencia = (version, pct, extra = {}) => ({
+  version, negocio: 'ArtesaníasValencia', moneda: '€', margen_elegido: 20, ...extra,
+  costos_pct: [{ concepto: 'Comisiones', pct: 4 }, ...pct],
+  productos: [{ producto: 'Cesta', precio: 45, unidades_mes: 1, costos_unit: [{ concepto: 'Costes', monto: 51.48 }] }]
+});
+
+test('Valencia sin el 20 %: recomendado 67,74 y resultado -8,28', () => {
+  const d = compute(valencia(3, [])).data;
+  close(d.precio_recomendado, 67.74);
+  close(d.ganancia_mensual, -8.28);
+});
+
+test('El IRPF no entra como % del precio y queda avisado (version 3)', () => {
+  for (const nombre of ['IRPF', 'ISR', 'Impuesto a las Ganancias', 'IVA neto + IRPF', 'Impuesto sobre la renta', 'Renta']) {
+    const r = compute(valencia(3, [{ concepto: nombre, pct: 20 }]));
+    // "IVA neto + IRPF" empieza por IVA pero es (también) impuesto a la ganancia: se excluye
+    assert.equal(r.ok, true, nombre + ': ' + r.errors.join(' | '));
+    close(r.data.precio_recomendado, 67.74);
+    assert.equal(r.data.excluidos.length, 1, nombre);
+  }
+});
+
+test('Un análisis guardado con version 2 se sigue calculando igual que antes', () => {
+  const d = compute(valencia(2, [{ concepto: 'Impuesto', pct: 20 }])).data;
+  close(d.precio_recomendado, 91.93);
+  close(d.ganancia_mensual, -17.28);
+  assert.equal(d.reglas, undefined);
+});
+
+test('IVA incluido: el motor registra tipo/(100+tipo) y lee los decimales', () => {
+  for (const [tipo, esperado, texto] of [[21, 17.36, '17,36%'], [19, 15.97, '15,97%'], [16, 13.79, '13,79%'], [10, 9.09, '9,09%'], [4, 3.85, '3,85%']]) {
+    const d = compute(valencia(3, [], { iva_incluido_pct: tipo })).data;
+    const linea = byName(d, /^IVA incluido/);
+    assert.ok(linea.concepto.endsWith(texto), linea.concepto);
+    close(linea.valor, Math.round(45 * esperado) / 100);
+    close(d.precio_recomendado, 51.48 / (1 - 0.04 - esperado / 100 - 0.20));
+  }
+});
+
+test('IVA no incluido (0 o ausente): no se registra', () => {
+  for (const extra of [{ iva_incluido_pct: 0 }, {}]) {
+    const d = compute(valencia(3, [], extra)).data;
+    assert.equal(byName(d, /IVA/), undefined);
+    close(d.precio_recomendado, 67.74);
+  }
+});
+
+test('IVA metido en costos_pct: se rechaza para que la IA lo corrija', () => {
+  const r = compute(valencia(3, [{ concepto: 'IVA', pct: 21 }]));
+  assert.equal(r.ok, false);
+  assert.match(r.errors[0], /iva_incluido_pct/);
+});
+
+test('Una comisión "+ IVA" no se confunde con el IVA', () => {
+  const d = compute(valencia(3, [{ concepto: 'Comisión Etsy + IVA', pct: 10 }])).data;
+  assert.ok(byName(d, /Comisión Etsy/));
+});
+
+test('Ingresos Brutos se calcula como % sobre la venta', () => {
+  const d = compute(valencia(3, [{ concepto: 'Ingresos Brutos', pct: 3.5 }])).data;
+  close(byName(d, /Ingresos Brutos/).valor, 1.58);
+  close(d.precio_recomendado, 51.48 / (1 - 0.04 - 0.035 - 0.20));
+});
+
+test('Lo que el cliente no supo llega como aviso', () => {
+  const d = compute(valencia(3, [], { sin_dato: ['tipo de IVA', 'Ingresos Brutos'] })).data;
+  assert.deepEqual(d.sin_dato, ['tipo de IVA', 'Ingresos Brutos']);
+});
