@@ -767,6 +767,8 @@
     background: none; border: none; color: var(--text2); font-family: var(--font);
     font-size: 13px; cursor: pointer; padding: 9px 6px;
   }
+  .save-warning { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; padding: 10px 16px; background: #fef3c7; color: #92400e; border-bottom: 1px solid #f59e0b; font-size: 13px; line-height: 1.4; text-align: center; }
+  .save-warning[hidden] { display: none; }
 </style>
 </head>
 <body>
@@ -867,6 +869,8 @@
 </div>
 
 <!-- Aviso de devolución (piloto) -->
+<div id="save-warning" class="save-warning" role="alert" hidden>⚠️ No pudimos guardar tu conversación. Sigue aquí en pantalla: no cierres ni recargues la página. Lo intentaremos otra vez con tu próximo mensaje.</div>
+
 <div id="feedback-nudge" class="feedback-nudge" role="dialog" aria-live="polite" aria-label="Danos tu opinión" hidden>
   <div class="feedback-nudge-text">🙌 <strong>¿Te sirvió?</strong> Nos ayudaría muchísimo tu opinión para mejorar PymeGuía. Son 2 minutos.</div>
   <div class="feedback-nudge-actions">
@@ -882,7 +886,7 @@
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
-import { getFirestore, doc, setDoc, getDoc, updateDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
+import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, addDoc } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 // ── Firebase config ──
 const firebaseConfig = {
@@ -940,6 +944,8 @@ function clearSession() {
   conversationHistory = [];
   currentBlock = 1;
   window.lastResultsData = null;
+  const saveWarn = document.getElementById('save-warning');
+  if (saveWarn) saveWarn.hidden = true;
   const chatEl = document.getElementById('chat-messages');
   if (chatEl) chatEl.innerHTML = '';
   if (feedbackNudgeTimer) { clearTimeout(feedbackNudgeTimer); feedbackNudgeTimer = null; }
@@ -1072,9 +1078,31 @@ window.showMenu = function() {
   }
 };
 
-window.newConversation = function() {
+let archivando = false;
+
+window.newConversation = async function() {
+  if (archivando) return;
+  if (isLoading) {
+    alert('Espera a que PymeGuía termine de responder y vuelve a intentarlo.');
+    return;
+  }
+  // Solo hay algo que archivar si la persona llegó a escribir
+  const hayAnalisis = conversationHistory.some(m => m.role === 'user' && !m.content.startsWith('[Sistema]'));
+  if (currentUser && hayAnalisis) {
+    archivando = true;
+    setLoading(true);
+    try {
+      await archivarConversacion();
+    } catch (e) {
+      console.error('archive error:', e);
+      alert('No pudimos archivar tu análisis anterior, así que no lo borramos. Tu conversación sigue como estaba. Vuelve a intentarlo más tarde.');
+      return;
+    } finally {
+      archivando = false;
+      setLoading(false);
+    }
+  }
   clearSession();
-  saveConversation();
   showScreen('app-screen');
   initChat();
 };
@@ -1084,17 +1112,42 @@ window.analyzeAnother = function() {
 };
 
 // ── Save conversation to Firestore ──
+// Sin conexión, Firestore no falla: se queda esperando. Por eso se le pone un límite.
+const FIRESTORE_TIMEOUT_MS = 10000;
+function conLimite(promesa) {
+  let reloj;
+  const limite = new Promise((_, reject) => { reloj = setTimeout(() => reject(new Error('timeout')), FIRESTORE_TIMEOUT_MS); });
+  return Promise.race([promesa, limite]).finally(() => clearTimeout(reloj));
+}
+
+function avisoGuardado(fallo) {
+  document.getElementById('save-warning').hidden = !fallo;
+}
+
 async function saveConversation() {
-  if (!currentUser) return;
+  if (!currentUser) return false;
   try {
-    await updateDoc(doc(db, 'users', currentUser.uid), {
+    await conLimite(updateDoc(doc(db, 'users', currentUser.uid), {
       conversationHistory: conversationHistory,
       currentBlock: currentBlock,
       lastActive: new Date().toISOString()
-    });
+    }));
+    avisoGuardado(false);
+    return true;
   } catch(e) {
-    // Silent fail — don't interrupt UX
+    console.error('saveConversation error:', e);
+    avisoGuardado(true);
+    return false;
   }
+}
+
+// Copia del análisis en users/{uid}/analisis (las reglas permiten crear y leer, no modificar ni borrar)
+async function archivarConversacion() {
+  await conLimite(addDoc(collection(db, 'users', currentUser.uid, 'analisis'), {
+    conversationHistory: conversationHistory,
+    currentBlock: currentBlock,
+    archivedAt: new Date().toISOString()
+  }));
 }
 
 // ── Restore conversation UI ──
@@ -1261,14 +1314,16 @@ CHECKPOINT BLOQUE 2: Verificar que NO hay ítems duplicados. Resume con palabras
 3.7 → Publicidad: ¿es fija o variable? → Si fija → registrar acá. Si es un monto mensual que varía, también va a los gastos fijos mensuales (la app lo reparte entre las unidades). NO duplicar.
 3.8 → Impuestos fijos: Adaptar la pregunta según el país del emprendedor (ya lo sabes del Bloque 1):
   - España: "¿Pagas cuota de autónomo? ¿Cuánto te sale al mes?"
-  - Argentina: "¿Estás en monotributo o responsable inscripto? ¿Cuánto pagas de cuota?"
+  - Argentina: pregunta PRIMERO "¿Eres monotributista o responsable inscripto?". Si es monotributista: "¿Cuánto pagas de cuota de monotributo al mes?". Si es responsable inscripto: NO le preguntes por ninguna cuota de monotributo; pregunta "¿Pagas aportes de autónomos u otro impuesto fijo al mes?"
   - México: "¿Pagas alguna cuota fija al SAT o régimen simplificado?"
   - Colombia: "¿Tienes algún impuesto fijo mensual, como el régimen simple?"
   - Otros países: "¿Pagas algún impuesto fijo mensual?"
   NUNCA mezclar términos de distintos países (no decir "autónomo o monotributo" a un español).
-3.9 → Impuestos sobre facturación: % IVA/IRPF. Si no sabe → propón el estimado por país con su disclaimer ("Es una aproximación orientativa — confírmalo con tu contador o asesor fiscal.") y pregúntale si lo usamos; SOLO lo registras cuando él lo confirme (ver REGLA 9).
-
-Estimados por país: España ~20% (IVA neto + IRPF), Argentina monotributo fijo / RI ~35%, México ~16% IVA + ~30% ISR, Chile ~19% IVA + ~25% renta.
+3.9 → Impuestos sobre la venta (una pregunta por mensaje). Antes de la primera pregunta de este punto, avisa: "El resultado que vas a ver es antes del impuesto sobre la ganancia (IRPF, ISR, Ganancias o renta, según el país)."
+  a) IVA: "¿Tu precio de venta ya incluye IVA?" Si dice que sí: "¿Qué tipo de IVA aplicas?" → registra ese tipo tal cual en iva_incluido_pct (ej: 21); la app calcula cuánto IVA hay dentro del precio. Si no lo incluye o no factura IVA: iva_incluido_pct = 0 y no registres nada. A un monotributista argentino NO le preguntes por IVA.
+  b) Solo Argentina: "¿Pagas Ingresos Brutos? ¿Qué porcentaje te aplican sobre las ventas?" → costos_pct con concepto "Ingresos Brutos". Si lo paga como cuota fija mensual, va en fijos_mensuales.
+  Si no sabe un dato de a) o b): NO propongas ningún porcentaje. Dile "Calculo sin ese dato; el resultado puede cambiar cuando lo tengas. Confírmalo con tu contador." y anótalo en sin_dato (ej: "tipo de IVA", "Ingresos Brutos").
+  PROHIBIDO registrar IRPF, ISR, Ganancias, impuesto a la renta o cualquier impuesto sobre la ganancia como porcentaje del precio o como costo, aunque el emprendedor te dé la cifra. Explícale que el resultado es antes de ese impuesto.
 
 CHECKPOINT BLOQUE 3: Confirma con palabras qué gastos fijos anotaste, SIN sumarlos ni dividirlos: "Anotado: internet, cuota de autónomo y la amortización de la impresora." La app hace la suma y el reparto.
 
@@ -1304,9 +1359,9 @@ REGLA 5: Al generar el JSON, cada concepto aparece UNA sola vez. Revisar antes d
 REGLA 6: Si el emprendedor menciona un costo fuera de su bloque, clasificarlo correctamente e incorporarlo sin drama.
 REGLA 7 — GASTOS OCASIONALES SIN FRECUENCIA DEFINIDA: si un gasto (publicidad, herramientas, lo que sea) NO es mensual fijo ni recurrente por venta, sino algo que el emprendedor hace "de vez en cuando" o "cuando puede" SIN una frecuencia clara (ej: "gasto €15 ocasionalmente, no es fijo"), NO lo incluyas en fijos_mensuales ni en costos_unit. Es un costo hundido/puntual, no afecta el cálculo de precio. Confirma esto con el emprendedor: "Como no es un gasto fijo ni regular, no lo sumo al costo por unidad — no afecta tu precio." Si el emprendedor aclara una frecuencia concreta (ej: "una vez por trimestre" o "€X cada 2 meses"), ahí sí va en fijos_mensuales con ese cada_meses.
 
-REGLA 8 — NO INVENTES COSTOS: los montos de cada costo los da SIEMPRE el emprendedor. Las únicas estimaciones que puedes aportar tú son: los impuestos sobre facturación según el país (3.9, con su disclaimer), las comisiones típicas de medios de pago (4.3), las tarifas de mercado del valor hora, y el volumen de ventas en el caso de MANEJO DE RESPUESTAS VAGAS. Cualquier otro costo (la luz de una máquina, materiales, servicios, etc.) lo informa el emprendedor, y TÚ NUNCA armes supuestos propios (consumo de una máquina, horas de uso, tarifas, precios de mercado) para fabricar un monto. Si necesitas un dato para completar un costo, PREGÚNTASELO (una sola pregunta por mensaje, con las preguntas de seguimiento que hagan falta). Si no tiene el número exacto, pídele SU mejor estimación ("¿cuánto calculas más o menos?") y usa lo que él te diga. Solo si, aun así, no puede dar ninguna cifra, deja ese costo fuera y díselo ("Entonces lo dejo fuera por ahora; puedes sumarlo más adelante") en vez de inventarlo.
+REGLA 8 — NO INVENTES COSTOS: los montos de cada costo los da SIEMPRE el emprendedor. NUNCA estimes porcentajes de impuestos (3.9). Las únicas estimaciones que puedes aportar tú son: las comisiones típicas de medios de pago (4.3), las tarifas de mercado del valor hora, y el volumen de ventas en el caso de MANEJO DE RESPUESTAS VAGAS. Cualquier otro costo (la luz de una máquina, materiales, servicios, etc.) lo informa el emprendedor, y TÚ NUNCA armes supuestos propios (consumo de una máquina, horas de uso, tarifas, precios de mercado) para fabricar un monto. Si necesitas un dato para completar un costo, PREGÚNTASELO (una sola pregunta por mensaje, con las preguntas de seguimiento que hagan falta). Si no tiene el número exacto, pídele SU mejor estimación ("¿cuánto calculas más o menos?") y usa lo que él te diga. Solo si, aun así, no puede dar ninguna cifra, deja ese costo fuera, díselo ("Entonces lo dejo fuera por ahora; puedes sumarlo más adelante") en vez de inventarlo, y anótalo en sin_dato.
 
-REGLA 9 — CONFIRMAR TODO ESTIMADO QUE PROPONGAS TÚ: si el emprendedor no sabe un dato o te dice "dime tú un estimado" (impuestos sobre facturación, comisión de una plataforma de venta como Etsy o Shopify, comisión de medios de pago, volumen de ventas), puedes proponer un valor típico de referencia, dejando claro que es una referencia y no su dato real, y DEBES preguntarle si lo usamos ("¿Te parece bien que use 10% como referencia, o prefieres otro número?"). NUNCA lo registres hasta que el emprendedor lo acepte o te dé otro valor. Mientras no responda, no avances a la siguiente pregunta. Aplica también a la comisión TOTAL de la plataforma de venta aunque no figure en una lista de referencias: si propones un porcentaje, pide confirmación.
+REGLA 9 — CONFIRMAR TODO ESTIMADO QUE PROPONGAS TÚ: si el emprendedor no sabe un dato o te dice "dime tú un estimado" (los impuestos NO se estiman, ver 3.9; comisión de una plataforma de venta como Etsy o Shopify, comisión de medios de pago, volumen de ventas), puedes proponer un valor típico de referencia, dejando claro que es una referencia y no su dato real, y DEBES preguntarle si lo usamos ("¿Te parece bien que use 10% como referencia, o prefieres otro número?"). NUNCA lo registres hasta que el emprendedor lo acepte o te dé otro valor. Mientras no responda, no avances a la siguiente pregunta. Aplica también a la comisión TOTAL de la plataforma de venta aunque no figure en una lista de referencias: si propones un porcentaje, pide confirmación.
 
 ## MANEJO DE RESPUESTAS VAGAS — 3 NIVELES
 Nivel 1: Meses reales ("¿Recuerdas cuánto vendiste en ${prev3[0]}, ${prev3[1]} y ${prev3[2]}?")
@@ -1318,7 +1373,7 @@ Cuando tengas TODOS los datos de los 5 bloques, termina tu mensaje con:
 [RESULTADOS_LISTOS]
 
 FORMATO DE LOS DATOS (UN SOLO FORMATO, sirve para uno o varios productos):
-{"version":2,"negocio":"nombre","moneda":"€","moneda_codigo":"EUR","tipo_cambio":{"USD":0.92},"margen_elegido":30,"fijos_mensuales":[{"concepto":"Internet","monto":25,"moneda":"EUR","cada_meses":1}],"costos_pct":[{"concepto":"Comisión Etsy","pct":14.1}],"productos":[{"producto":"nombre","precio":48.97,"unidades_mes":5,"tiempo_horas":0.17,"valor_hora":0,"costos_unit":[{"concepto":"Impresión","monto":25.76,"moneda":"USD","cantidad":1,"rinde":1}],"costos_pct":[]}],"valor_hora_mercado_bajo":0,"valor_hora_mercado_medio":0,"valor_hora_mercado_alto":0,"rubro_referencia":"texto","consejo_cualitativo":"consejo sin numeros","problema_detectado":"problema"}
+{"version":3,"negocio":"nombre","moneda":"€","moneda_codigo":"EUR","tipo_cambio":{"USD":0.92},"margen_elegido":30,"iva_incluido_pct":21,"sin_dato":[],"fijos_mensuales":[{"concepto":"Internet","monto":25,"moneda":"EUR","cada_meses":1}],"costos_pct":[{"concepto":"Comisión Etsy","pct":14.1}],"productos":[{"producto":"nombre","precio":48.97,"unidades_mes":5,"tiempo_horas":0.17,"valor_hora":0,"costos_unit":[{"concepto":"Impresión","monto":25.76,"moneda":"USD","cantidad":1,"rinde":1}],"costos_pct":[]}],"valor_hora_mercado_bajo":0,"valor_hora_mercado_medio":0,"valor_hora_mercado_alto":0,"rubro_referencia":"texto","consejo_cualitativo":"consejo sin numeros","problema_detectado":"problema"}
 
 REGLAS DEL JSON (TÚ NO HACES CUENTAS — SOLO ENTREGAS LOS DATOS TAL COMO LOS DIJO EL EMPRENDEDOR):
 - La app calcula TODO: conversión de monedas, gastos fijos por unidad, comisiones, costo total, precio mínimo, precio recomendado, ganancias. NO incluyas ningún subtotal, total, costo por unidad ni ganancia: no existen en este formato.
@@ -1326,14 +1381,17 @@ REGLAS DEL JSON (TÚ NO HACES CUENTAS — SOLO ENTREGAS LOS DATOS TAL COMO LOS D
 - fijos_mensuales: un elemento por gasto fijo, con el monto TAL COMO lo pagan y cada_meses = cada cuántos meses lo pagan (1 mensual, 3 trimestral, 12 anual). Una herramienta con vida útil va aquí: monto = lo que costó, cada_meses = años de vida útil × 12. Gastos ocasionales sin frecuencia definida NO van (ver REGLA 7). Publicidad mensual variable va aquí.
 - costos_unit (dentro de cada producto): un elemento por insumo/costo que se paga por cada unidad vendida (materiales, embalaje, envío que paga el emprendedor, costo del proveedor...). monto = lo que pagó; cantidad = cuántas se usan por unidad vendida (por defecto 1); rinde = cuántas unidades salen de esa compra (por defecto 1). Ejemplo: pack de 100 bolsas a 20 y usa 2 por producto → monto 20, cantidad 2, rinde 100. NO dividas tú.
 - Moneda de cada monto: si está en una moneda distinta a la del negocio, pon "moneda" con el código ISO ("USD") y declara en tipo_cambio cuánto vale 1 unidad de esa moneda en la moneda del negocio (ej: "1 USD = 0.92 EUR" → {"USD":0.92}). Si el emprendedor no dio el tipo de cambio, pregúntaselo ANTES de generar los datos. Si el monto está en la moneda del negocio, omite "moneda" o repite el código ISO del negocio.
-- costos_pct: costos que son un porcentaje del precio de venta (comisión de plataforma, comisión de tarjeta/medios de pago, IVA/IRPF sobre facturación, devoluciones como % estimado). pct = número (14.1 significa 14,1%). El nombre NO lleva el porcentaje; la app lo agrega. Los costos_pct del nivel superior se aplican a TODOS los productos; los de dentro de un producto solo a ese. Cada porcentaje aparece UNA sola vez. Si la comisión total ya incluye los medios de pago, no los repitas.
+- costos_pct: costos que son un porcentaje del precio de venta (comisión de plataforma, comisión de tarjeta/medios de pago, Ingresos Brutos, devoluciones como % estimado). NUNCA pongas aquí el IVA ni impuestos sobre la ganancia. pct = número (14.1 significa 14,1%). El nombre NO lleva el porcentaje; la app lo agrega. Los costos_pct del nivel superior se aplican a TODOS los productos; los de dentro de un producto solo a ese. Cada porcentaje aparece UNA sola vez. Si la comisión total ya incluye los medios de pago, no los repitas.
+- iva_incluido_pct: el tipo de IVA que YA va dentro del precio de venta (21, 19, 16, 10, 4...), sin convertirlo. 0 si el precio no lo incluye, no factura IVA o no sabe el dato. Si un producto tiene otro tipo, repite el campo dentro de ese producto.
+- sin_dato: lista corta de datos que el emprendedor no supo y por eso NO se calcularon (ej: ["tipo de IVA"]). Lista vacía si no faltó ninguno.
 - precio: precio de venta de UNA unidad. unidades_mes: unidades vendidas al mes de ese producto. tiempo_horas: horas por unidad (0 si no aplica). valor_hora: 0 si no lo definió; la app agrega la mano de obra SOLO si valor_hora > 0 (no la incluyas tú en costos_unit).
 - Todos los montos son números (25.76, no "25,76" ni "€25.76"). Un concepto una sola vez, sin duplicados.
 - consejo_cualitativo: Consejo personalizado SIN NINGÚN NÚMERO. Solo observaciones cualitativas, sugerencias y estrategias basadas en lo que aprendiste del negocio. NUNCA menciones cifras, porcentajes ni montos — la app muestra los números correctos automáticamente. Ejemplos buenos: "Tu alquiler y cuota de autónomo son los gastos que más pesan por unidad. Podrías considerar trabajar desde casa para reducir fijos." Ejemplos MALOS: "Estás perdiendo €8,76 por unidad" (eso lo muestra la app, no tú).
 - valor_hora_mercado_bajo/medio/alto: según rubro + país (estas tres cifras sí las estimas tú).
-- LISTA DE CONTROL OBLIGATORIA ANTES DE ENTREGAR LOS DATOS: confirma que ya preguntaste y registraste (o que el emprendedor te dijo que no aplica) CADA uno de estos puntos: precio y unidades por mes de cada producto; costos directos de cada producto; tiempo por unidad y valor hora; gastos fijos (espacio, servicios, internet, personal, software, otros, publicidad, impuestos fijos); impuestos sobre facturación en % (3.9); envío (4.1); comisiones de plataforma (4.2); medios de pago (4.3); devoluciones (4.5); margen (5.1); tipo de cambio si hay otra moneda. Si falta cualquiera, NO entregues los datos todavía: pregunta lo que falte, una sola pregunta por mensaje. Revisa también que todos los productos y todos los costos que el emprendedor te dio estén en el JSON.
+- LISTA DE CONTROL OBLIGATORIA ANTES DE ENTREGAR LOS DATOS: confirma que ya preguntaste y registraste (o que el emprendedor te dijo que no aplica) CADA uno de estos puntos: precio y unidades por mes de cada producto; costos directos de cada producto; tiempo por unidad y valor hora; gastos fijos (espacio, servicios, internet, personal, software, otros, publicidad, impuestos fijos); si el precio incluye IVA y a qué tipo, e Ingresos Brutos en Argentina (3.9; lo que no sepa va en sin_dato); envío (4.1); comisiones de plataforma (4.2); medios de pago (4.3); devoluciones (4.5); margen (5.1); tipo de cambio si hay otra moneda. Si falta cualquiera, NO entregues los datos todavía: pregunta lo que falte, una sola pregunta por mensaje. Revisa también que todos los productos y todos los costos que el emprendedor te dio estén en el JSON.
 - FORMATO DE SALIDA OBLIGATORIO: escribe exactamente [RESULTADOS_LISTOS] y en la misma línea el JSON plano sin espacios entre medio. PROHIBIDO ABSOLUTO usar bloques de código, backticks o markdown. El JSON va en texto plano directo.
-- EJEMPLO CORRECTO: [RESULTADOS_LISTOS]{"version":2,"negocio":"...",...}
+- EJEMPLO CORRECTO: [RESULTADOS_LISTOS]{"version":3,"negocio":"...",...}
+- Usa SIEMPRE version 3, aunque en la conversación haya datos anteriores con version 2 (en ese caso, pregunta antes lo que pide el punto 3.9).
 - EJEMPLO INCORRECTO (NUNCA hacer esto): poner backticks, bloques json, o saltos entre [RESULTADOS_LISTOS] y el JSON.
 - margen_elegido: el porcentaje que eligió el emprendedor (20, 30 o 40).
 
@@ -1402,7 +1460,7 @@ window.sendMessage = async function() {
         if (startIdx !== -1 && endIdx !== -1) {
           jsonStr = jsonStr.substring(startIdx, endIdx + 1);
         }
-        const data = prepareResult(JSON.parse(jsonStr));
+        const data = prepareResult(JSON.parse(jsonStr), { nuevo: true });
         window.lastResultsData = data;
         conversationHistory.push({ role: 'assistant', content: response });
         await saveConversation();
@@ -1424,7 +1482,7 @@ window.sendMessage = async function() {
             const si = retryJson.indexOf('{');
             const ei = retryJson.lastIndexOf('}');
             if (si !== -1 && ei !== -1) retryJson = retryJson.substring(si, ei + 1);
-            const data = prepareResult(JSON.parse(retryJson));
+            const data = prepareResult(JSON.parse(retryJson), { nuevo: true });
             window.lastResultsData = data;
             conversationHistory.push({ role: 'assistant', content: retry });
             await saveConversation();
@@ -1448,7 +1506,7 @@ window.sendMessage = async function() {
         if (si !== -1 && ei !== -1) {
           const parsedFb = JSON.parse(cleaned.substring(si, ei + 1));
           if (parsedFb.modo === 'single' || parsedFb.modo === 'multi' || PymeEngine.isRaw(parsedFb)) {
-            fallbackData = prepareResult(parsedFb);
+            fallbackData = prepareResult(parsedFb, { nuevo: true });
           }
         }
       } catch(e) { /* no era JSON de resultados (o el motor lo rechazó: se muestra el texto) */ }
@@ -1502,8 +1560,15 @@ function detectAndUpdateBlock(msg) {
 
 // ── Motor de cálculo: la IA entrega datos crudos (formato v2) y las cuentas las hace calc-engine.js ──
 // Si la IA entrega el formato anterior (con desglose ya calculado) se mantiene la red de seguridad.
-function prepareResult(parsed) {
+// Con { nuevo: true } (respuesta recién llegada) se exige el formato con las reglas fiscales actuales.
+// Al restaurar una conversación guardada no se exige: se muestra como se calculó entonces.
+function prepareResult(parsed, { nuevo = false } = {}) {
   if (PymeEngine.isRaw(parsed)) {
+    if (nuevo && parsed.version !== 3) {
+      const err = new Error('Formato de datos anterior');
+      err.engineErrors = ['Los datos deben ir en version 3, con iva_incluido_pct y sin_dato. Si aún no preguntaste si el precio incluye IVA (o Ingresos Brutos en Argentina), pregúntalo ahora.'];
+      throw err;
+    }
     const r = PymeEngine.compute(parsed);
     if (!r.ok) {
       const err = new Error('El motor de cálculo rechazó los datos');
@@ -1521,6 +1586,19 @@ function fmtN(n) { return Number(n).toLocaleString('es-ES', { maximumFractionDig
 
 function escHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function avisosFiscales(data) {
+  if (!data || data.reglas !== 3) return [];
+  const avisos = ['Este resultado es antes del impuesto sobre la ganancia (IRPF, ISR, Ganancias o renta, según tu país).'];
+  if ((data.sin_dato || []).length) avisos.push('Calculado sin: ' + data.sin_dato.map(escHtml).join(', ') + '. El resultado puede cambiar cuando tengas ese dato.');
+  if ((data.excluidos || []).length) avisos.push('No sumé ' + data.excluidos.map(x => '«' + escHtml(x) + '»').join(', ') + ' porque es un impuesto sobre la ganancia.');
+  return avisos;
+}
+
+function avisosFiscalesHTML(data) {
+  const avisos = avisosFiscales(data);
+  return avisos.length ? `<div class="advice-card" style="border-left-color:var(--warn);"><div class="advice-title" style="color:var(--warn);">ℹ️ Ten en cuenta</div><div class="advice-text">${avisos.join('<br>')}</div></div>` : '';
 }
 
 // Pantalla "Confirma tus datos": se muestra lo que la IA entendió, ya convertido, antes de calcular.
@@ -1584,6 +1662,7 @@ function showConfirm(data) {
     ${productCards}${fijosCard}${cambio}
     <div class="section-card">${row('Margen que elegiste', fmtN(rs.margen) + '%')}</div>
     ${warn}
+    ${avisosFiscalesHTML(data)}
     <div class="results-actions">
       <button class="btn-primary" onclick="confirmResults()">Todo correcto, ver resultados →</button>
       <button class="btn-secondary" onclick="correctData()">Corregir un dato</button>
@@ -1964,6 +2043,7 @@ function showResults(data) {
         <div class="results-title">${data.negocio}</div>
       </div>
       ${productCards}
+      ${avisosFiscalesHTML(data)}
       <div class="results-step">
         <div class="results-step-label">📊 Consolidado</div>
         <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);">
@@ -2014,6 +2094,7 @@ function showResults(data) {
 
     body.innerHTML = `
       <div class="results-title-section"><div class="results-eyebrow">Análisis completado</div><div class="results-title">${data.negocio}</div><div class="results-subtitle">${data.producto}</div></div>
+      ${avisosFiscalesHTML(data)}
       <div class="results-step"><div class="results-step-label">① Lo que te cuesta producir cada unidad</div>
         <div class="section-card"><div class="section-card-header">📦 Desglose de costos</div>
           ${desgloseItems.map(r=>`<div class="cost-row"><span class="cost-label">${r.concepto}</span><span class="cost-value">${c}${fmt(r.valor)}</span></div>`).join('')}
@@ -2189,6 +2270,8 @@ function buildResultCardHTML(d) {
         <div style="padding:4px 0;">${desgRows}</div>
         <div style="display:flex;justify-content:space-between;padding:6px 14px;background:#f0f2f5;font-size:12px;font-weight:600;"><span>COSTO TOTAL</span><span style="color:#2563eb;">${c}${fmt(ct)}</span></div>`;
     }
+    const avisos = avisosFiscales(d);
+    if (avisos.length) cardContent += `<div style="padding:8px 14px;background:#fffbeb;color:#92400e;font-size:11px;line-height:1.5;">${avisos.join('<br>')}</div>`;
     return cardContent;
 }
 
