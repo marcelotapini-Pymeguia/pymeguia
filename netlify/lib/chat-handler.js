@@ -2,8 +2,9 @@
 // La API key vive solo acá (process.env.ANTHROPIC_API_KEY), nunca en el cliente.
 // Solo responde a usuarios con sesión de Firebase. El system prompt lo pone el servidor.
 
-const { requireUser, fail } = require('../lib/auth');
-const { buildSystemPrompt } = require('../lib/system-prompt');
+const { requireUser, fail } = require('./auth');
+const { useQuota } = require('./quota');
+const { buildSystemPrompt } = require('./system-prompt');
 
 // Muy por encima de lo visto en conversaciones reales (169 mensajes, 45.000 caracteres)
 const MAX_BODY_BYTES = 1000000;
@@ -39,7 +40,7 @@ function readMessages(raw) {
     messages.push({ role: m.role, content: m.content });
   }
   if (messages[messages.length - 1].role !== 'user') return bad;
-  return { messages };
+  return { messages, total };
 }
 
 exports.handler = async (event) => {
@@ -61,8 +62,15 @@ exports.handler = async (event) => {
     };
   }
 
-  const { messages, response } = readMessages(event.body);
+  const { messages, total, response } = readMessages(event.body);
   if (response) return response;
+
+  const quota = await useQuota(session.uid, { mensajes: 1, caracteres: total });
+  if (quota !== 'ok') {
+    return quota === 'tope'
+      ? fail(429, 'tope_diario', 'Llegaste al máximo de uso de hoy. Se renueva a las 00:00 (hora UTC).')
+      : fail(429, 'ocupado', 'Hay varias consultas a la vez. Espera unos segundos y vuelve a intentarlo.');
+  }
 
   try {
     const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {

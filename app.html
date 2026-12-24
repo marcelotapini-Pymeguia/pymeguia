@@ -1304,17 +1304,22 @@ window.sendMessage = async function() {
     }
   } catch(e) {
     hideTyping();
-    const tooLong = e.type === 'mensaje_largo' || e.type === 'demasiado_largo';
-    if (e instanceof SessionError || tooLong) {
+    // Rechazos en los que el mensaje no se envió: se devuelve el texto al cuadro
+    const notSent = {
+      mensaje_largo: 'Tu mensaje es demasiado largo y no se envió. Sigue en el cuadro de texto: acórtalo o divídelo en dos.',
+      demasiado_largo: 'Esta conversación es demasiado larga y tu mensaje no se envió. Sigue en el cuadro de texto: cópialo, empieza una conversación nueva desde ··· (la actual se archiva) y pégalo.',
+      tope_diario: 'Llegaste al máximo de uso de hoy y tu mensaje no se envió. Se renueva a las 00:00 (hora UTC). Tu texto sigue en el cuadro.',
+      ocupado: 'Hay varias consultas a la vez y tu mensaje no se envió. Sigue en el cuadro de texto: espera unos segundos y envíalo de nuevo.'
+    }[e.type];
+    if (e instanceof SessionError || notSent) {
       if (conversationHistory.length > historyBefore) conversationHistory.length = historyBefore;
       const chat = document.getElementById('chat-messages');
       while (chat.children.length > bubblesBefore) chat.lastElementChild.remove();
       input.value = text;
       autoResize(input);
-      if (tooLong) {
-        addMessage('ai', e.type === 'mensaje_largo'
-          ? 'Tu mensaje es demasiado largo y no se envió. Sigue en el cuadro de texto: acórtalo o divídelo en dos.'
-          : 'Esta conversación es demasiado larga y tu mensaje no se envió. Sigue en el cuadro de texto: cópialo, empieza una conversación nueva desde ··· (la actual se archiva) y pégalo.', true);
+      if (notSent) {
+        saveDraft(text, uid);
+        addMessage('ai', notSent, true);
       } else {
         saveDraft(text, uid);
         showSessionWarning('No se envió tu mensaje; sigue en el cuadro de texto.');
@@ -1764,7 +1769,7 @@ window.toggleVoice = async function() {
         pendingRetry = () => sendAudio(blob);
         if (input.value) saveDraft(input.value, currentUser?.uid);
         showSessionWarning('Tu audio no se envió; se enviará cuando vuelvas a entrar (no cierres la página).');
-      } else if (e.type === 'audio_largo') {
+      } else if (['audio_largo', 'tope_diario', 'ocupado'].includes(e.type)) {
         alert(e.message);
       } else {
         alert('No se pudo transcribir el audio. Prueba de nuevo o escribe tu respuesta.');

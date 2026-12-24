@@ -5,8 +5,28 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const chat = require('../netlify/functions/chat.js').handler;
-const transcribe = require('../netlify/functions/transcribe.js').handler;
+const chat = require('../netlify/lib/chat-handler.js').handler;
+const transcribe = require('../netlify/lib/transcribe-handler.js').handler;
+const { useQuota, setStoreForTests, LIMITS } = require('../netlify/lib/quota.js');
+const chatFunction = (await import('../netlify/functions/chat.mjs')).default;
+const transcribeFunction = (await import('../netlify/functions/transcribe.mjs')).default;
+
+// Almacén en memoria con las mismas condiciones de escritura que Netlify Blobs
+function fakeStore() {
+  const data = new Map();
+  let version = 0;
+  return {
+    data,
+    async getWithMetadata(key) { const e = data.get(key); return e ? { data: JSON.parse(e.json), etag: e.etag } : null; },
+    async setJSON(key, value, { onlyIfNew, onlyIfMatch } = {}) {
+      const e = data.get(key);
+      if ((onlyIfNew && e) || (onlyIfMatch && e?.etag !== onlyIfMatch)) return { modified: false };
+      data.set(key, { json: JSON.stringify(value), etag: String(++version) });
+      return { modified: true };
+    }
+  };
+}
+let store;
 const { buildSystemPrompt } = require('../netlify/lib/system-prompt.js');
 
 process.env.ANTHROPIC_API_KEY = 'clave-de-mentira';
@@ -28,7 +48,7 @@ globalThis.fetch = async (url, options) => {
   throw new Error('salida no prevista: ' + url);
 };
 
-beforeEach(() => { upstream = []; groqReply = { text: 'hola', duration: 4, segments: [{ end: 4 }] }; });
+beforeEach(() => { store = fakeStore(); setStoreForTests(store); upstream = []; groqReply = { text: 'hola', duration: 4, segments: [{ end: 4 }] }; });
 
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 function token(changes = {}, key = good.privateKey, header = { alg: 'RS256', kid: 'k1' }) {
@@ -139,4 +159,69 @@ test('si Google no responde, no se culpa a la sesión ni se llama a nadie', asyn
   t.mock.method(console, 'error', () => {});
   const { response } = await fresh.requireUser({ headers: auth(token()) });
   assert.equal(response.statusCode, 503);
+});
+
+// ── Tope diario ──
+const todayKey = (uid = 'usuario1') => uid + '/' + new Date().toISOString().slice(0, 10);
+const preload = (used, uid) => store.setJSON(todayKey(uid), used);
+
+test('tope: el mensaje 300 pasa y el 301 se rechaza sin llamar a Anthropic', async () => {
+  await preload({ mensajes: 299, caracteres: 0, audios: 0 });
+  assert.equal((await callChat(say())).statusCode, 200);
+  const r = await callChat(say());
+  assert.equal(r.statusCode, 429);
+  assert.equal(JSON.parse(r.body).error.type, 'tope_diario');
+  assert.equal(upstream.length, 1);
+});
+
+test('tope: 3 millones de caracteres por día', async () => {
+  assert.equal(LIMITS.caracteres, 3000000);
+  await preload({ mensajes: 1, caracteres: 2999990, audios: 0 });
+  assert.equal((await callChat(say('a'.repeat(10)))).statusCode, 200);
+  assert.equal((await callChat(say('a'))).statusCode, 429);
+  assert.equal(upstream.length, 1);
+});
+
+test('tope: 60 audios por día, sin afectar a los mensajes', async () => {
+  await preload({ mensajes: 0, caracteres: 0, audios: 60 });
+  assert.equal((await callAudio()).statusCode, 429);
+  assert.equal(upstream.length, 0);
+  assert.equal((await callChat(say())).statusCode, 200);
+});
+
+test('tope: es por cuenta y se renueva al día siguiente', async () => {
+  await preload({ mensajes: 300, caracteres: 0, audios: 0 });
+  assert.equal((await callChat(say(), token({ sub: 'otra' }))).statusCode, 200);
+  assert.equal(await useQuota('usuario1', { mensajes: 1 }), 'tope');
+  assert.equal(await useQuota('usuario1', { mensajes: 1 }, new Date(Date.now() + 86400000)), 'ok');
+});
+
+test('tope: consultas a la vez no se cuelan sin contar', async () => {
+  const results = await Promise.all(Array.from({ length: 20 }, () => useQuota('u', { mensajes: 1 })));
+  const accepted = results.filter(r => r === 'ok').length;
+  assert.equal(JSON.parse(store.data.get(todayKey('u')).json).mensajes, accepted);
+  assert.ok(results.every(r => r === 'ok' || r === 'ocupado'));
+});
+
+test('tope: una petición rechazada por otra causa no cuenta', async () => {
+  await callChat({ system: 'x', ...say() });
+  await callChat(say(), 'token-falso');
+  assert.equal(store.data.size, 0);
+});
+
+test('tope: si el contador falla, el chat sigue funcionando', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  setStoreForTests({ getWithMetadata: async () => { throw new Error('caído'); } });
+  assert.equal((await callChat(say())).statusCode, 200);
+});
+
+test('las funciones publicadas (formato Request/Response) exigen sesión y responden', async () => {
+  const post = (fn, headers, body) => fn(new Request('https://x.test/f', { method: 'POST', headers, body }));
+  assert.equal((await post(chatFunction, {}, JSON.stringify(say()))).status, 401);
+  assert.equal((await post(transcribeFunction, { 'content-type': 'audio/webm' }, new Uint8Array(10))).status, 401);
+  const ok = await post(chatFunction, auth(token()), JSON.stringify(say()));
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).content[0].text, 'ok');
+  assert.equal((await post(transcribeFunction, { 'content-type': 'audio/webm', ...auth(token()) }, new Uint8Array(10))).status, 200);
+  assert.equal((await chatFunction(new Request('https://x.test/f'))).status, 405);
 });

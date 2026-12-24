@@ -2,7 +2,8 @@
 // La API key vive solo aca (process.env.GROQ_API_KEY), nunca en el cliente.
 // Solo responde a usuarios con sesion de Firebase.
 
-const { requireUser, fail } = require('../lib/auth');
+const { requireUser, fail } = require('./auth');
+const { useQuota } = require('./quota');
 
 // La app corta la grabacion a los 120 s; con 3 MB entran incluso a 192 kbps
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
@@ -44,6 +45,12 @@ exports.handler = async (event) => {
   try {
     const audioBuffer = Buffer.from(event.body, event.isBase64Encoded ? 'base64' : 'utf8');
     if (audioBuffer.length > MAX_AUDIO_BYTES) return tooBig;
+    const quota = await useQuota(session.uid, { audios: 1 });
+    if (quota !== 'ok') {
+      return quota === 'tope'
+        ? fail(429, 'tope_diario', 'Llegaste al máximo de audios de hoy. Puedes seguir escribiendo.')
+        : fail(429, 'ocupado', 'Hay varios audios a la vez. Espera unos segundos y vuelve a intentarlo.');
+    }
     const ext = type.includes('mp4') ? 'mp4' : type.includes('ogg') ? 'ogg' : 'webm';
 
     const formData = new FormData();
