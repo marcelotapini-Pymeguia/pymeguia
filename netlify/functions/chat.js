@@ -1,5 +1,46 @@
 // Proxy server-side hacia la API de Anthropic.
 // La API key vive solo acá (process.env.ANTHROPIC_API_KEY), nunca en el cliente.
+// Solo responde a usuarios con sesión de Firebase. El system prompt lo pone el servidor.
+
+const { requireUser, fail } = require('../lib/auth');
+const { buildSystemPrompt } = require('../lib/system-prompt');
+
+// Muy por encima de lo visto en conversaciones reales (169 mensajes, 45.000 caracteres)
+const MAX_BODY_BYTES = 1000000;
+const MAX_MESSAGES = 500;
+const MAX_MESSAGE_CHARS = 20000;
+const MAX_TOTAL_CHARS = 200000;
+
+// Devuelve los mensajes limpios (solo role y content de texto) o el rechazo.
+function readMessages(raw) {
+  if (Buffer.byteLength(raw || '', 'utf8') > MAX_BODY_BYTES) {
+    return { response: fail(413, 'demasiado_largo', 'La conversación es demasiado larga.') };
+  }
+  let payload;
+  try {
+    payload = JSON.parse(raw || '{}');
+  } catch (e) {
+    return { response: fail(400, 'peticion', 'Body inválido, se esperaba JSON.') };
+  }
+  const bad = { response: fail(400, 'peticion', 'Solicitud no permitida.') };
+  if (!payload || typeof payload !== 'object' || Object.keys(payload).some(k => k !== 'messages')) return bad;
+  const list = payload.messages;
+  if (!Array.isArray(list) || list.length === 0) return bad;
+  if (list.length > MAX_MESSAGES) return { response: fail(413, 'demasiado_largo', 'La conversación es demasiado larga.') };
+
+  let total = 0;
+  const messages = [];
+  for (const m of list) {
+    // Solo texto: nada de imágenes, documentos ni mensajes con rol "system"
+    if (!m || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string') return bad;
+    total += m.content.length;
+    if (m.content.length > MAX_MESSAGE_CHARS) return { response: fail(413, 'mensaje_largo', 'El mensaje es demasiado largo.') };
+    if (total > MAX_TOTAL_CHARS) return { response: fail(413, 'demasiado_largo', 'La conversación es demasiado larga.') };
+    messages.push({ role: m.role, content: m.content });
+  }
+  if (messages[messages.length - 1].role !== 'user') return bad;
+  return { messages };
+}
 
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
@@ -9,6 +50,9 @@ exports.handler = async (event) => {
     };
   }
 
+  const session = await requireUser(event);
+  if (session.response) return session.response;
+
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return {
@@ -17,23 +61,8 @@ exports.handler = async (event) => {
     };
   }
 
-  let payload;
-  try {
-    payload = JSON.parse(event.body || '{}');
-  } catch (e) {
-    return {
-      statusCode: 400,
-      body: JSON.stringify({ error: { message: 'Body inválido, se esperaba JSON.' } })
-    };
-  }
-
-  const { system, messages } = payload;
-  if (!Array.isArray(messages) || messages.length === 0) {
-    return {
-      statusCode: 400,
-      body: JSON.stringify({ error: { message: '"messages" debe ser un array no vacío.' } })
-    };
-  }
+  const { messages, response } = readMessages(event.body);
+  if (response) return response;
 
   try {
     const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
@@ -51,11 +80,11 @@ exports.handler = async (event) => {
         // "disabled" da error 400, "between_tools" es el ajuste mas bajo.
         thinking: { type: 'between_tools' },
         output_config: { effort: 'medium' },
-        // Prompt caching automatico: el system prompt (~5.500 tokens) y el historial se
+        // Prompt caching automatico: el system prompt (~11.000 tokens) y el historial se
         // reenvian enteros en cada turno; las lecturas de cache cuestan ~5% del precio normal.
         // thinking y effort son fijos, asi que no invalidan el cache entre turnos.
         cache_control: { type: 'ephemeral' },
-        system: system || '',
+        system: buildSystemPrompt(),
         messages
       })
     });
