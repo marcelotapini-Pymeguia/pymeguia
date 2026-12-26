@@ -3,24 +3,95 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>PymeGuía — Tu negocio, en orden.</title>
-<meta name="description" content="PymeGuía calcula lo que realmente te cuesta cada venta y te dice a qué precio deberías vender. Sin planillas ni fórmulas.">
-<link rel="icon" type="image/png" href="assets/04_isotipo_PG.png">
-<link rel="apple-touch-icon" href="assets/04_isotipo_PG.png">
+<title>Calcula el precio de venta de tu producto o servicio | PymeGuía</title>
+<meta name="description" content="¿A qué precio vender? PymeGuía calcula tu costo real, tu margen de ganancia y el precio recomendado para tus productos, artesanías o servicios. Sin planillas ni fórmulas.">
+<link rel="canonical" href="https://pymeguia.com/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="theme-color" content="#0F6E56">
+
+<!-- Favicon (Google usa el de la página de inicio: cuadrado, múltiplo de 48 px) -->
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+<link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 
 <!-- Open Graph -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="PymeGuía — Tu negocio, en orden.">
-<meta property="og:description" content="PymeGuía calcula lo que realmente te cuesta cada venta y te dice a qué precio deberías vender. Sin planillas ni fórmulas.">
+<meta property="og:site_name" content="PymeGuía">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="PymeGuía — Descubre a qué precio vender tu producto o servicio">
+<meta property="og:description" content="Calcula tu costo real, tu margen de ganancia y el precio recomendado hablando con PymeGuía. Para artesanos, freelancers y negocios pequeños.">
 <meta property="og:image" content="https://pymeguia.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PymeGuía — Tu negocio, en orden.">
 <meta property="og:url" content="https://pymeguia.com/">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="PymeGuía — Tu negocio, en orden.">
-<meta name="twitter:description" content="PymeGuía calcula lo que realmente te cuesta cada venta y te dice a qué precio deberías vender. Sin planillas ni fórmulas.">
+<meta name="twitter:title" content="PymeGuía — Descubre a qué precio vender tu producto o servicio">
+<meta name="twitter:description" content="Calcula tu costo real, tu margen de ganancia y el precio recomendado hablando con PymeGuía. Para artesanos, freelancers y negocios pequeños.">
 <meta name="twitter:image" content="https://pymeguia.com/og-image.png">
+
+<!-- Datos estructurados -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://pymeguia.com/#organization",
+      "name": "PymeGuía",
+      "url": "https://pymeguia.com/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://pymeguia.com/favicon-512x512.png",
+        "width": 512,
+        "height": 512
+      },
+      "email": "hola@pymeguia.com",
+      "sameAs": ["https://instagram.com/pymeguia"]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://pymeguia.com/#website",
+      "name": "PymeGuía",
+      "alternateName": "Pyme Guía",
+      "url": "https://pymeguia.com/",
+      "inLanguage": "es",
+      "publisher": { "@id": "https://pymeguia.com/#organization" }
+    },
+    {
+      "@type": "WebApplication",
+      "@id": "https://pymeguia.com/#app",
+      "name": "PymeGuía",
+      "url": "https://pymeguia.com/app.html",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web",
+      "inLanguage": "es",
+      "description": "Asistente conversacional que calcula el costo real de lo que vendes, tu margen de ganancia y el precio de venta recomendado.",
+      "publisher": { "@id": "https://pymeguia.com/#organization" }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://pymeguia.com/#faq",
+      "mainEntity": [
+        {"@type": "Question", "name": "¿Cómo calcular el precio de venta de un producto?", "acceptedAnswer": {"@type": "Answer", "text": "Primero suma tu costo total por unidad: materiales o mercadería, tu tiempo, envases y envíos, comisiones de la plataforma o del pago con tarjeta y la parte que le toca de tus gastos fijos (alquiler, luz, internet, cuota de autónomo). Después decide qué margen quieres ganar sobre el precio y aplica: Precio de venta = costo total ÷ (1 − margen deseado) Ejemplo: si cada unidad te cuesta 20 € y quieres un margen del 40 %, el precio es 20 ÷ 0,60 = 33,33 €. PymeGuía hace esta cuenta por ti y te avisa si te olvidaste algún costo."}},
+        {"@type": "Question", "name": "¿Cuánto cobrar por mis servicios si soy freelance?", "acceptedAnswer": {"@type": "Answer", "text": "Parte de lo que necesitas ganar al mes (sueldo, impuestos, cuotas y gastos del negocio) y divídelo entre las horas que de verdad puedes facturar, que suelen ser bastantes menos que las que trabajas. Eso te da tu precio mínimo por hora. Luego multiplica por las horas que lleva cada encargo y súmale los costos propios del trabajo. Así sabes cuánto cobrar por un servicio sin copiar la tarifa de otro ni trabajar a pérdida."}},
+        {"@type": "Question", "name": "¿Cómo calcular el margen de ganancia de un producto?", "acceptedAnswer": {"@type": "Answer", "text": "Margen de ganancia = (precio de venta − costo) ÷ precio de venta × 100 Si vendes a 50 € algo que te cuesta 30 €, tu margen es del 40 %. Ojo: no es lo mismo que sumar un 40 % al costo. Con 30 € + 40 % vendes a 42 € y tu margen real es solo del 28,6 %. Es uno de los errores más comunes al poner precios."}},
+        {"@type": "Question", "name": "¿Cómo poner precio a un producto artesanal o casero?", "acceptedAnswer": {"@type": "Answer", "text": "En las artesanías y los productos caseros lo que más se olvida es tu tiempo. Cuenta las horas que te lleva cada pieza y ponle un valor por hora, súmale los materiales (también los que usas en pequeñas cantidades, como hilo, pegamento o etiquetas), el empaque, el envío y la comisión de la tienda online o de Instagram. Con ese costo real ya puedes aplicar tu margen. Sirve igual para tejidos a crochet, amigurumis, velas, jabones, cerámica, bisutería o repostería."}},
+        {"@type": "Question", "name": "¿A qué precio vender si mi competencia es más barata?", "acceptedAnswer": {"@type": "Answer", "text": "Primero calcula tu precio mínimo: el que cubre todos tus costos. Si el precio de la competencia está por debajo de ese número, bajar no es la solución: estarías pagando por vender. Mejor muestra por qué lo tuyo vale más, ajusta costos o elige otro tipo de cliente. PymeGuía te muestra tu costo real, tu precio mínimo y un precio recomendado para que decidas con números."}},
+        {"@type": "Question", "name": "¿Tengo que incluir el IVA en el precio?", "acceptedAnswer": {"@type": "Answer", "text": "Calcula primero tu precio sin impuestos (con tus costos y tu margen) y después súmale el IVA o el impuesto que corresponda en tu país. Si no, el impuesto se come parte de tu ganancia. Para dudas sobre tu caso concreto, consulta con tu gestor o contador."}},
+        {"@type": "Question", "name": "¿PymeGuía es un programa de facturación?", "acceptedAnswer": {"@type": "Answer", "text": "No. PymeGuía no emite facturas ni reemplaza a tu gestor o contador. Es un asistente que te ayuda a decidir: cuánto te cuesta lo que vendes, cuánto ganas y a qué precio te conviene vender. Puedes usarlo junto con el programa de facturación que ya tengas."}},
+        {"@type": "Question", "name": "¿Cuánto cuesta empezar?", "acceptedAnswer": {"@type": "Answer", "text": "Puedes probar PymeGuía gratis: en unos 15 minutos, sin tarjeta y sin instalar nada. Funciona desde el navegador del móvil o del ordenador."}}
+      ]
+    }
+  ]
+}
+</script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="image" href="assets/logo-horizontal-600.png" fetchpriority="high">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
 
 <style>
@@ -185,6 +256,7 @@
   .problem-lead {
     text-align: center;
     font-size: 18px;
+    font-weight: 400;
     max-width: 620px;
     margin: 0 auto 40px;
     color: var(--text);
@@ -315,6 +387,46 @@
   .cta-final .btn-primary { background: var(--amber); color: var(--text); }
   .cta-final .btn-primary:hover { opacity: 0.94; }
 
+  /* ===== FAQ ===== */
+  .faq-list { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .faq-item {
+    background: var(--white);
+    border: 1px solid #ECEFF1;
+    border-radius: var(--radius-sm);
+    padding: 0 20px;
+  }
+  .faq-item summary {
+    cursor: pointer;
+    list-style: none;
+    font-weight: 600;
+    font-size: 16px;
+    padding: 18px 28px 18px 0;
+    position: relative;
+  }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::after {
+    content: "+";
+    position: absolute; right: 0; top: 50%;
+    transform: translateY(-50%);
+    color: var(--teal-mid);
+    font-size: 22px;
+    line-height: 1;
+  }
+  .faq-item[open] summary::after { content: "–"; }
+  .faq-item h3 { font-size: inherit; font-weight: inherit; display: inline; }
+  .faq-answer { font-size: 15px; color: var(--text2); padding: 0 0 18px; }
+  .faq-answer p + p { margin-top: 10px; }
+  .faq-answer strong { color: var(--text); }
+  .formula {
+    display: block;
+    background: var(--teal-light);
+    color: var(--teal-dark);
+    font-weight: 600;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin: 10px 0;
+  }
+
   /* ===== Footer ===== */
   footer {
     padding: 32px 0;
@@ -346,7 +458,7 @@
 <header>
   <div class="header-inner">
     <div class="logo">
-      <img class="logo-img" src="assets/03_logo_horizontal.png" alt="PymeGuía — Tu negocio, en orden.">
+      <a href="/" aria-label="PymeGuía, inicio"><img class="logo-img" src="assets/logo-horizontal-600.png" width="264" height="88" alt="PymeGuía — Tu negocio, en orden." fetchpriority="high"></a>
     </div>
     <a class="btn btn-primary btn-header" href="/app.html">Probar gratis</a>
   </div>
@@ -356,8 +468,8 @@
 <section class="hero">
   <div class="wrap">
     <span class="eyebrow">Tu negocio, en orden.</span>
-    <h1>Descubre si tu precio tiene sentido</h1>
-    <p class="sub">PymeGuía calcula lo que realmente te cuesta cada venta y te dice a qué precio deberías vender. Sin planillas ni fórmulas.</p>
+    <h1>Descubre a qué precio vender tu producto o servicio</h1>
+    <p class="sub">PymeGuía calcula lo que realmente te cuesta cada venta, tu margen de ganancia y el precio al que deberías vender. Sin planillas ni fórmulas: se lo cuentas como a un socio.</p>
     <div class="hero-ctas">
       <a class="btn btn-primary" href="/app.html">Probar gratis</a>
     </div>
@@ -369,7 +481,7 @@
 <section class="problem">
   <div class="wrap">
     <span class="section-label">El problema</span>
-    <p class="problem-lead">La mayoría de los negocios pequeños no sabe cuánto le cuesta producir lo que vende.</p>
+    <h2 class="problem-lead">La mayoría de los negocios pequeños no sabe cuánto le cuesta producir lo que vende, y fija el precio a ojo.</h2>
 
     <div class="story-card">
       <div class="story-head">
@@ -402,7 +514,7 @@
 <section class="how">
   <div class="wrap">
     <span class="section-label">Cómo funciona</span>
-    <h2 class="section-title">Tres pasos, una conversación</h2>
+    <h2 class="section-title">Cómo calcular el precio de venta en tres pasos, con una conversación</h2>
     <div class="steps">
       <div class="step-card">
         <div class="step-num">1</div>
@@ -417,7 +529,7 @@
       <div class="step-card">
         <div class="step-num">3</div>
         <h3>Sabes qué hacer</h3>
-        <p>Tu costo real, tu precio mínimo y el precio recomendado — con números claros, no adivinanzas.</p>
+        <p>Tu costo real, tu margen de ganancia, tu precio mínimo y el precio recomendado — con números claros, no adivinanzas.</p>
       </div>
     </div>
   </div>
@@ -436,7 +548,49 @@
       <span class="chip">E-commerce</span>
       <span class="chip">Servicios</span>
     </div>
-    <p class="audience-note">Si vendes un producto o un servicio y nunca calculaste tu costo real, esto es para ti.</p>
+    <p class="audience-note">Artesanías, tejidos a crochet, velas, repostería, impresión 3D, diseño, servicios profesionales… Si vendes un producto o un servicio y nunca calculaste tu costo real, esto es para ti.</p>
+  </div>
+</section>
+
+<!-- PREGUNTAS FRECUENTES -->
+<section class="faq" id="preguntas-frecuentes">
+  <div class="wrap">
+    <span class="section-label">Preguntas frecuentes</span>
+    <h2 class="section-title">Cómo calcular el precio de venta y cuánto cobrar</h2>
+    <div class="faq-list">
+      <details class="faq-item">
+        <summary><h3>¿Cómo calcular el precio de venta de un producto?</h3></summary>
+        <div class="faq-answer"><p>Primero suma tu <strong>costo total por unidad</strong>: materiales o mercadería, tu tiempo, envases y envíos, comisiones de la plataforma o del pago con tarjeta y la parte que le toca de tus gastos fijos (alquiler, luz, internet, cuota de autónomo). Después decide qué margen quieres ganar sobre el precio y aplica:</p><span class="formula">Precio de venta = costo total ÷ (1 − margen deseado)</span><p>Ejemplo: si cada unidad te cuesta 20 € y quieres un margen del 40 %, el precio es 20 ÷ 0,60 = 33,33 €. PymeGuía hace esta cuenta por ti y te avisa si te olvidaste algún costo.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿Cuánto cobrar por mis servicios si soy freelance?</h3></summary>
+        <div class="faq-answer"><p>Parte de lo que necesitas ganar al mes (sueldo, impuestos, cuotas y gastos del negocio) y divídelo entre las horas que de verdad puedes facturar, que suelen ser bastantes menos que las que trabajas. Eso te da tu precio mínimo por hora. Luego multiplica por las horas que lleva cada encargo y súmale los costos propios del trabajo.</p><p>Así sabes cuánto cobrar por un servicio sin copiar la tarifa de otro ni trabajar a pérdida.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿Cómo calcular el margen de ganancia de un producto?</h3></summary>
+        <div class="faq-answer"><span class="formula">Margen de ganancia = (precio de venta − costo) ÷ precio de venta × 100</span><p>Si vendes a 50 € algo que te cuesta 30 €, tu margen es del 40 %. Ojo: no es lo mismo que sumar un 40 % al costo. Con 30 € + 40 % vendes a 42 € y tu margen real es solo del 28,6 %. Es uno de los errores más comunes al poner precios.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿Cómo poner precio a un producto artesanal o casero?</h3></summary>
+        <div class="faq-answer"><p>En las artesanías y los productos caseros lo que más se olvida es <strong>tu tiempo</strong>. Cuenta las horas que te lleva cada pieza y ponle un valor por hora, súmale los materiales (también los que usas en pequeñas cantidades, como hilo, pegamento o etiquetas), el empaque, el envío y la comisión de la tienda online o de Instagram.</p><p>Con ese costo real ya puedes aplicar tu margen. Sirve igual para tejidos a crochet, amigurumis, velas, jabones, cerámica, bisutería o repostería.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿A qué precio vender si mi competencia es más barata?</h3></summary>
+        <div class="faq-answer"><p>Primero calcula tu precio mínimo: el que cubre todos tus costos. Si el precio de la competencia está por debajo de ese número, bajar no es la solución: estarías pagando por vender. Mejor muestra por qué lo tuyo vale más, ajusta costos o elige otro tipo de cliente.</p><p>PymeGuía te muestra tu costo real, tu precio mínimo y un precio recomendado para que decidas con números.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿Tengo que incluir el IVA en el precio?</h3></summary>
+        <div class="faq-answer"><p>Calcula primero tu precio sin impuestos (con tus costos y tu margen) y después súmale el IVA o el impuesto que corresponda en tu país. Si no, el impuesto se come parte de tu ganancia. Para dudas sobre tu caso concreto, consulta con tu gestor o contador.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿PymeGuía es un programa de facturación?</h3></summary>
+        <div class="faq-answer"><p>No. PymeGuía no emite facturas ni reemplaza a tu gestor o contador. Es un asistente que te ayuda a decidir: cuánto te cuesta lo que vendes, cuánto ganas y a qué precio te conviene vender. Puedes usarlo junto con el programa de facturación que ya tengas.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary><h3>¿Cuánto cuesta empezar?</h3></summary>
+        <div class="faq-answer"><p>Puedes probar PymeGuía gratis: en unos 15 minutos, sin tarjeta y sin instalar nada. Funciona desde el navegador del móvil o del ordenador.</p></div>
+      </details>
+    </div>
   </div>
 </section>
 
@@ -444,7 +598,7 @@
 <section class="close">
   <div class="wrap">
     <div class="cta-final">
-      <img class="cta-logo" src="assets/06_logo_negativo_blanco.png" alt="PymeGuía">
+      <img class="cta-logo" src="assets/logo-negativo-840.png" width="420" height="151" alt="PymeGuía" loading="lazy" decoding="async">
       <h2>Descubre tu precio real hoy</h2>
       <p>Sin planillas, sin fórmulas, sin vueltas.</p>
       <a class="btn btn-primary" href="/app.html">Empezar ahora</a>
