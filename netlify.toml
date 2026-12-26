@@ -1,2 +1,13 @@
 [functions]
   directory = "netlify/functions"
+
+# Iconos y logos: caché larga (cambian poco)
+[[headers]]
+  for = "/favicon*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
